@@ -1,0 +1,11 @@
+FastAPI
+uvicorn
+#sqlite3
+langchain
+langgraph
+ollama
+pydantic
+sqlalchemy
+python-dotenv
+pillow
+langchain-ollama

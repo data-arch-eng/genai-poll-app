@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GenAI Poll App - Create & Vote on Polls</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🗳️ GenAI Poll App</h1>
+            <p style="color: rgba(255,255,255,0.8); margin-top: 10px; font-size: 1.1rem;">
+                Create polls, vote, and get AI-powered insights
+            </p>
+        </header>
+
+        <div class="main-content">
+            <!-- Poll Section -->
+            <div class="section">
+                <h2>📊 Create a New Poll</h2>
+                <div class="form-container">
+                    <div class="form-group">
+                        <label for="poll-topic">Poll Question</label>
+                        <input 
+                            type="text" 
+                            id="poll-topic" 
+                            class="form-input"
+                            placeholder="What's your favorite programming language?"
+                            maxlength="200"
+                        >
+                    </div>
+                    <div class="form-group">
+                        <label for="poll-options">Options (comma-separated)</label>
+                        <input 
+                            type="text" 
+                            id="poll-options" 
+                            class="form-input"
+                            placeholder="JavaScript, Python, Java, C++"
+                            maxlength="500"
+                        >
+                    </div>
+                    <button id="create-poll-btn" class="btn btn-primary">
+                        <span id="create-btn-text">Create Poll</span>
+                        <span id="create-btn-loading" class="loading" style="display: none;"></span>
+                    </button>
+                </div>
+
+                <div id="status-messages"></div>
+
+                <h2>📋 Active Polls</h2>
+                <div class="polls-container">
+                    <div id="poll-container">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">🗳️</div>
+                            <div class="empty-state-title">No polls yet</div>
+                            <div class="empty-state-description">Create your first poll to get started!</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Section -->
+            <div class="section">
+                <h2>🤖 AI Assistant</h2>
+                <div class="chat-container">
+                    <div class="chat-messages" id="chat-messages">
+                        <div style="text-align: center; padding: 20px; color: #718096;">
+                            <div style="font-size: 2rem; margin-bottom: 10px;">🤖</div>
+                            <div style="font-weight: 600; margin-bottom: 5px;">AI Assistant Ready</div>
+                            <div style="font-size: 0.9rem;">Ask me about poll insights or analytics!</div>
+                        </div>
+                    </div>
+                    <div class="chat-input-container">
+                        <input 
+                            type="text" 
+                            id="chat-input" 
+                            class="chat-input"
+                            placeholder="Ask about poll trends, analytics, or insights..."
+                            maxlength="500"
+                        >
+                        <button id="chat-send-btn" class="btn btn-secondary">
+                            <span id="chat-btn-text">Send</span>
+                            <span id="chat-btn-loading" class="loading" style="display: none;"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        console.log('JavaScript version starting...');
+        
+        // Backend API URL
+        const API_BASE_URL = 'http://localhost:8000';
+        
+        // Utility functions
+        function showMessage(message, type = 'info') {
+            const container = document.getElementById('status-messages');
+            container.innerHTML = `<div class="status-message status-${type} fade-in">${message}</div>`;
+            console.log(`Message shown: ${message}`);
+            
+            // Auto-hide after 5 seconds
+            setTimeout(() => {
+                container.innerHTML = '';
+            }, 5000);
+        }
+        
+        function clearForm() {
+            document.getElementById('poll-topic').value = '';
+            document.getElementById('poll-options').value = '';
+        }
+        
+        // Poll functions
+        async function createPoll() {
+            console.log('Create poll button clicked!');
+            
+            try {
+                const topic = document.getElementById('poll-topic').value.trim();
+                const optionsText = document.getElementById('poll-options').value.trim();
+                
+                console.log(`Topic: ${topic}, Options: ${optionsText}`);
+                
+                if (!topic) {
+                    showMessage('Please enter a poll question', 'error');
+                    return;
+                }
+                
+                if (!optionsText) {
+                    showMessage('Please enter poll options', 'error');
+                    return;
+                }
+                
+                const options = optionsText.split(',').map(opt => opt.trim()).filter(opt => opt);
+                
+                if (options.length < 2) {
+                    showMessage('Please enter at least 2 options separated by commas', 'error');
+                    return;
+                }
+                
+                const pollData = { topic, options };
+                
+                console.log('Sending request to:', `${API_BASE_URL}/api/polls/`);
+                
+                const response = await fetch(`${API_BASE_URL}/api/polls/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(pollData),
+                });
+                
+                console.log('Response status:', response.status);
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    console.log('Poll created:', result);
+                    clearForm();
+                    showMessage('Poll created successfully! 🎉', 'success');
+                    await fetchPolls();
+                } else {
+                    const errorText = await response.text();
+                    console.log('Error response:', errorText);
+                    showMessage(`Failed to create poll: ${errorText}`, 'error');
+                }
+                
+            } catch (error) {
+                console.log('Error creating poll:', error);
+                showMessage(`Error creating poll: ${error.message}`, 'error');
+            }
+        }
+        
+        async function fetchPolls() {
+            console.log('Fetching polls...');
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/polls/`);
+                console.log('Fetch response status:', response.status);
+                
+                if (response.ok) {
+                    const polls = await response.json();
+                    console.log(`Fetched ${polls.length} polls`);
+                    displayPolls(polls);
+                } else {
+                    console.log('Failed to fetch polls:', response.status);
+                    showMessage('Failed to fetch polls', 'error');
+                }
+                
+            } catch (error) {
+                console.log('Error fetching polls:', error);
+                showMessage(`Error fetching polls: ${error.message}`, 'error');
+            }
+        }
+        
+        function displayPolls(polls) {
+            const container = document.getElementById('poll-container');
+            
+            if (!polls || polls.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🗳️</div>
+                        <div class="empty-state-title">No polls yet</div>
+                        <div class="empty-state-description">Create your first poll to get started!</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            let pollsHtml = '';
+            polls.forEach(poll => {
+                let optionsHtml = '';
+                poll.options.forEach(option => {
+                    optionsHtml += `
+                        <li class="poll-option">
+                            <button class="option-button" onclick="voteOnPoll(${poll.id}, '${option}')">
+                                ${option}
+                            </button>
+                        </li>
+                    `;
+                });
+                
+                pollsHtml += `
+                    <div class="poll-item fade-in">
+                        <h3 class="poll-title">${poll.topic}</h3>
+                        <ul class="poll-options">
+                            ${optionsHtml}
+                        </ul>
+                        <div class="poll-stats">
+                            Total votes: ${poll.vote_count || 0}
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = pollsHtml;
+            console.log('Polls displayed successfully');
+        }
+        
+        async function voteOnPoll(pollId, option) {
+            console.log(`Voting on poll ${pollId} for option: ${option}`);
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/polls/${pollId}/vote/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ option }),
+                });
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    console.log('Vote successful:', result);
+                    showMessage(`Vote recorded! You voted for '${option}' 🗳️`, 'success');
+                    await fetchPolls();
+                } else {
+                    const errorText = await response.text();
+                    console.log('Vote failed:', errorText);
+                    showMessage(`Failed to vote: ${errorText}`, 'error');
+                }
+                
+            } catch (error) {
+                console.log('Error voting:', error);
+                showMessage(`Error voting: ${error.message}`, 'error');
+            }
+        }
+        
+        // Chat functions
+        async function sendChat() {
+            console.log('Send chat button clicked!');
+            
+            try {
+                const chatInput = document.getElementById('chat-input');
+                const message = chatInput.value.trim();
+                
+                if (!message) {
+                    showMessage('Please enter a message', 'error');
+                    return;
+                }
+                
+                console.log(`Chat message: ${message}`);
+                
+                // Show user message
+                addChatMessage(message, 'user');
+                chatInput.value = '';
+                
+                // Show loading indicator
+                addChatMessage('Thinking...', 'ai-loading');
+                
+                // Send to backend
+                const response = await fetch(`${API_BASE_URL}/api/chat/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        context: 'general'
+                    }),
+                });
+                
+                // Remove loading message
+                removeChatMessage('ai-loading');
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    console.log('Chat response:', result);
+                    
+                    // Add AI response
+                    addChatMessage(result.response, 'ai');
+                    
+                    // Add suggestions if available
+                    if (result.suggestions && result.suggestions.length > 0) {
+                        addChatSuggestions(result.suggestions);
+                    }
+                    
+                } else {
+                    const errorText = await response.text();
+                    console.log('Chat error:', errorText);
+                    addChatMessage('Sorry, I encountered an error. Please try again.', 'ai');
+                }
+                
+            } catch (error) {
+                console.log('Error sending chat:', error);
+                removeChatMessage('ai-loading');
+                addChatMessage('Sorry, I could not connect to the chat service. Please try again.', 'ai');
+                showMessage(`Error sending message: ${error.message}`, 'error');
+            }
+        }
+        
+        // Enhanced addChatMessage function:
+        function addChatMessage(message, sender) {
+            const chatMessages = document.getElementById('chat-messages');
+            
+            // Clear initial state if it exists
+            if (chatMessages.innerHTML.includes('AI Assistant Ready')) {
+                chatMessages.innerHTML = '';
+            }
+            
+            let senderStyle, icon, messageClass;
+            
+            if (sender === 'user') {
+                senderStyle = 'background: #667eea; color: white; margin-left: 20%;';
+                icon = '👤';
+                messageClass = 'user-message';
+            } else if (sender === 'ai-loading') {
+                senderStyle = 'background: #f8fafc; color: #4a5568; margin-right: 20%;';
+                icon = '🤖';
+                messageClass = 'ai-message ai-loading';
+                message = '<div class="loading-dots">Thinking<span>.</span><span>.</span><span>.</span></div>';
+            } else {
+                senderStyle = 'background: #f8fafc; color: #4a5568; margin-right: 20%;';
+                icon = '🤖';
+                messageClass = 'ai-message';
+            }
+            
+            const messageId = sender === 'ai-loading' ? 'loading-message' : '';
+            
+            const messageHtml = `
+                <div class="${messageClass}" id="${messageId}" style="margin-bottom: 15px;">
+                    <div style="padding: 12px 16px; border-radius: 15px; ${senderStyle} box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                        <div style="font-size: 0.8rem; opacity: 0.7; margin-bottom: 5px;">${icon} ${sender === 'ai-loading' ? 'AI' : sender.charAt(0).toUpperCase() + sender.slice(1)}</div>
+                        <div style="white-space: pre-wrap;">${message}</div>
+                    </div>
+                </div>
+            `;
+            
+            chatMessages.innerHTML += messageHtml;
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            console.log(`Chat message added: ${message}`);
+        }
+        
+        // New function to remove loading message:
+        function removeChatMessage(messageType) {
+            if (messageType === 'ai-loading') {
+                const loadingMessage = document.getElementById('loading-message');
+                if (loadingMessage) {
+                    loadingMessage.remove();
+                }
+            }
+        }
+        
+        // New function to add chat suggestions:
+        function addChatSuggestions(suggestions) {
+            const chatMessages = document.getElementById('chat-messages');
+            
+            let suggestionsHtml = `
+                <div class="chat-suggestions" style="margin-bottom: 15px;">
+                    <div style="padding: 8px 12px; background: #edf2f7; border-radius: 10px; margin-right: 20%;">
+                        <div style="font-size: 0.8rem; color: #4a5568; margin-bottom: 8px;">💡 Try asking:</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            `;
+            
+            suggestions.forEach(suggestion => {
+                suggestionsHtml += `
+                    <button onclick="useSuggestion('${suggestion}')" 
+                            style="background: white; border: 1px solid #cbd5e0; border-radius: 15px; padding: 4px 8px; 
+                                   font-size: 0.8rem; cursor: pointer; transition: all 0.2s;"
+                            onmouseover="this.style.background='#667eea'; this.style.color='white'"
+                            onmouseout="this.style.background='white'; this.style.color='inherit'">
+                        ${suggestion}
+                    </button>
+                `;
+            });
+            
+            suggestionsHtml += `
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            chatMessages.innerHTML += suggestionsHtml;
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+        
+        // New function to use suggestions:
+        function useSuggestion(suggestion) {
+            const chatInput = document.getElementById('chat-input');
+            chatInput.value = suggestion;
+            sendChat();
+        }
+        
+        // Add some CSS for loading animation:
+        const style = document.createElement('style');
+        style.textContent = `
+            .loading-dots span {
+                animation: loading-dots 1.5s infinite;
+            }
+            
+            .loading-dots span:nth-child(1) { animation-delay: 0s; }
+            .loading-dots span:nth-child(2) { animation-delay: 0.5s; }
+            .loading-dots span:nth-child(3) { animation-delay: 1s; }
+            
+            @keyframes loading-dots {
+                0%, 20% { opacity: 0; }
+                50% { opacity: 1; }
+                100% { opacity: 0; }
+            }
+        `;
+        document.head.appendChild(style);
+        
+        // Event listeners
+        function setupEventListeners() {
+            console.log('Setting up event listeners...');
+            
+            // Create poll button
+            document.getElementById('create-poll-btn').addEventListener('click', createPoll);
+            
+            // Chat send button
+            document.getElementById('chat-send-btn').addEventListener('click', sendChat);
+            
+            // Enter key handlers
+            document.getElementById('chat-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') sendChat();
+            });
+            
+            document.getElementById('poll-topic').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') createPoll();
+            });
+            
+            document.getElementById('poll-options').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') createPoll();
+            });
+            
+            console.log('Event listeners set up successfully');
+        }
+        
+        // Initialize app
+        async function initApp() {
+            console.log('Initializing app...');
+            
+            try {
+                setupEventListeners();
+                await fetchPolls();
+                showMessage('Welcome to GenAI Poll App! 🎉', 'success');
+                console.log('App initialized successfully');
+            } catch (error) {
+                console.log('Error initializing app:', error);
+                showMessage(`Error initializing app: ${error.message}`, 'error');
+            }
+        }
+        
+        // Start the app when DOM is loaded
+        document.addEventListener('DOMContentLoaded', initApp);
+        
+        console.log('JavaScript loaded');
+    </script>
+</body>
+</html>

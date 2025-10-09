@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GenAI Poll App - Create & Vote on Polls</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://pyscript.net/latest/pyscript.css" />
+    <script defer src="https://pyscript.net/latest/pyscript.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🗳️ GenAI Poll App</h1>
+            <p style="color: rgba(255,255,255,0.8); margin-top: 10px; font-size: 1.1rem;">
+                Create polls, vote, and get AI-powered insights
+            </p>
+        </header>
+
+        <div class="main-content">
+            <!-- Poll Section -->
+            <div class="section">
+                <h2>📊 Create a New Poll</h2>
+                <div class="form-container">
+                    <div class="form-group">
+                        <label for="poll-topic">Poll Question</label>
+                        <input 
+                            type="text" 
+                            id="poll-topic" 
+                            class="form-input"
+                            placeholder="What's your favorite programming language?"
+                            maxlength="200"
+                        >
+                    </div>
+                    <div class="form-group">
+                        <label for="poll-options">Options (comma-separated)</label>
+                        <input 
+                            type="text" 
+                            id="poll-options" 
+                            class="form-input"
+                            placeholder="JavaScript, Python, Java, C++"
+                            maxlength="500"
+                        >
+                    </div>
+                    <button id="create-poll-btn" class="btn btn-primary">
+                        <span id="create-btn-text">Create Poll</span>
+                        <span id="create-btn-loading" class="loading" style="display: none;"></span>
+                    </button>
+                </div>
+
+                <div id="status-messages"></div>
+
+                <h2>📋 Active Polls</h2>
+                <div class="polls-container">
+                    <div id="poll-container">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">🗳️</div>
+                            <div class="empty-state-title">No polls yet</div>
+                            <div class="empty-state-description">Create your first poll to get started!</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Section -->
+            <div class="section">
+                <h2>🤖 AI Assistant</h2>
+                <div class="chat-container">
+                    <div class="chat-messages" id="chat-messages">
+                        <div style="text-align: center; padding: 20px; color: #718096;">
+                            <div style="font-size: 2rem; margin-bottom: 10px;">🤖</div>
+                            <div style="font-weight: 600; margin-bottom: 5px;">AI Assistant Ready</div>
+                            <div style="font-size: 0.9rem;">Ask me about poll insights or analytics!</div>
+                        </div>
+                    </div>
+                    <div class="chat-input-container">
+                        <input 
+                            type="text" 
+                            id="chat-input" 
+                            class="chat-input"
+                            placeholder="Ask about poll trends, analytics, or insights..."
+                            maxlength="500"
+                        >
+                        <button id="chat-send-btn" class="btn btn-secondary">
+                            <span id="chat-btn-text">Send</span>
+                            <span id="chat-btn-loading" class="loading" style="display: none;"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PyScript Configuration -->
+    <py-config>
+        packages = ["requests"]
+    </py-config>
+
+    <py-script>
+        import asyncio
+        import json
+        from pyodide.http import pyfetch
+        from js import document, console, setTimeout
+        
+        console.log("PyScript is starting...")
+        
+        # Backend API URL
+        API_BASE_URL = "http://localhost:8000"
+        
+        def show_message(message, msg_type="info"):
+            """Show status message to user"""
+            try:
+                container = document.getElementById("status-messages")
+                container.innerHTML = f'<div class="status-message status-{msg_type} fade-in">{message}</div>'
+                console.log(f"Message shown: {message}")
+                
+                # Auto-hide after 5 seconds
+                def hide_message():
+                    container.innerHTML = ""
+                setTimeout(hide_message, 5000)
+                
+            except Exception as e:
+                console.log(f"Error showing message: {e}")
+        
+        def clear_form():
+            """Clear the poll creation form"""
+            try:
+                document.getElementById("poll-topic").value = ""
+                document.getElementById("poll-options").value = ""
+                console.log("Form cleared")
+            except Exception as e:
+                console.log(f"Error clearing form: {e}")
+        
+        async def create_poll_async():
+            """Create a new poll"""
+            console.log("Create poll function called!")
+            
+            try:
+                # Get form values
+                topic = document.getElementById("poll-topic").value.strip()
+                options_text = document.getElementById("poll-options").value.strip()
+                
+                console.log(f"Topic: {topic}")
+                console.log(f"Options: {options_text}")
+                
+                # Validation
+                if not topic:
+                    show_message("Please enter a poll question", "error")
+                    return
+                
+                if not options_text:
+                    show_message("Please enter poll options", "error")
+                    return
+                
+                options = [opt.strip() for opt in options_text.split(',') if opt.strip()]
+                
+                if len(options) < 2:
+                    show_message("Please enter at least 2 options separated by commas", "error")
+                    return
+                
+                console.log(f"Processed options: {options}")
+                
+                # Create poll data
+                poll_data = {
+                    'topic': topic,
+                    'options': options
+                }
+                
+                console.log(f"Sending request to: {API_BASE_URL}/api/polls/")
+                
+                # Make API request
+                response = await pyfetch(
+                    f'{API_BASE_URL}/api/polls/',
+                    method='POST',
+                    headers={'Content-Type': 'application/json'},
+                    body=json.dumps(poll_data)
+                )
+                
+                console.log(f"Response status: {response.status}")
+                
+                if response.ok:
+                    result = await response.json()
+                    console.log(f"Poll created: {result}")
+                    clear_form()
+                    show_message("Poll created successfully! 🎉", "success")
+                    await fetch_polls_async()
+                else:
+                    error_text = await response.text()
+                    console.log(f"Error response: {error_text}")
+                    show_message(f"Failed to create poll: {error_text}", "error")
+                    
+            except Exception as e:
+                console.log(f"Error in create_poll_async: {e}")
+                show_message(f"Error creating poll: {str(e)}", "error")
+        
+        async def fetch_polls_async():
+            """Fetch all polls from backend"""
+            console.log("Fetching polls...")
+            
+            try:
+                response = await pyfetch(f'{API_BASE_URL}/api/polls/')
+                console.log(f"Fetch response status: {response.status}")
+                
+                if response.ok:
+                    polls = await response.json()
+                    console.log(f"Fetched {len(polls)} polls")
+                    display_polls(polls)
+                else:
+                    console.log(f"Failed to fetch polls: {response.status}")
+                    show_message("Failed to fetch polls", "error")
+                    
+            except Exception as e:
+                console.log(f"Error fetching polls: {e}")
+                show_message(f"Error fetching polls: {str(e)}", "error")
+        
+        def display_polls(polls):
+            """Display polls in the UI"""
+            try:
+                container = document.getElementById("poll-container")
+                
+                if not polls:
+                    container.innerHTML = '''
+                        <div class="empty-state">
+                            <div class="empty-state-icon">🗳️</div>
+                            <div class="empty-state-title">No polls yet</div>
+                            <div class="empty-state-description">Create your first poll to get started!</div>
+                        </div>
+                    '''
+                    return
+                
+                polls_html = ""
+                for poll in polls:
+                    options_html = ""
+                    for i, option in enumerate(poll['options']):
+                        options_html += f'''
+                            <li class="poll-option">
+                                <button class="option-button" onclick="vote_on_poll({poll['id']}, '{option}')">
+                                    {option}
+                                </button>
+                            </li>
+                        '''
+                    
+                    polls_html += f'''
+                        <div class="poll-item fade-in">
+                            <h3 class="poll-title">{poll['topic']}</h3>
+                            <ul class="poll-options">
+                                {options_html}
+                            </ul>
+                            <div class="poll-stats">
+                                Total votes: {poll.get('vote_count', 0)}
+                            </div>
+                        </div>
+                    '''
+                
+                container.innerHTML = polls_html
+                console.log("Polls displayed successfully")
+                
+            except Exception as e:
+                console.log(f"Error displaying polls: {e}")
+        
+        async def vote_async(poll_id, option):
+            """Vote on a poll"""
+            console.log(f"Voting on poll {poll_id} for option: {option}")
+            
+            try:
+                response = await pyfetch(
+                    f'{API_BASE_URL}/api/polls/{poll_id}/vote/',
+                    method='POST',
+                    headers={'Content-Type': 'application/json'},
+                    body=json.dumps({'option': option})
+                )
+                
+                if response.ok:
+                    result = await response.json()
+                    console.log(f"Vote successful: {result}")
+                    show_message(f"Vote recorded! You voted for '{option}' 🗳️", "success")
+                    await fetch_polls_async()
+                else:
+                    error_text = await response.text()
+                    console.log(f"Vote failed: {error_text}")
+                    show_message(f"Failed to vote: {error_text}", "error")
+                    
+            except Exception as e:
+                console.log(f"Error voting: {e}")
+                show_message(f"Error voting: {str(e)}", "error")
+        
+        async def send_chat_async():
+            """Send message to AI chat"""
+            console.log("Send chat function called!")
+            
+            try:
+                chat_input = document.getElementById("chat-input")
+                message = chat_input.value.strip()
+                
+                if not message:
+                    show_message("Please enter a message", "error")
+                    return
+                
+                console.log(f"Chat message: {message}")
+                
+                # Add user message to chat
+                add_chat_message(message, "user")
+                chat_input.value = ""
+                
+                # Simulate AI response
+                await asyncio.sleep(1)
+                add_chat_message("I'm still learning! Chat functionality coming soon. 🤖", "ai")
+                
+            except Exception as e:
+                console.log(f"Error in send_chat_async: {e}")
+                show_message(f"Error sending message: {str(e)}", "error")
+        
+        def add_chat_message(message, sender):
+            """Add message to chat display"""
+            try:
+                chat_messages = document.getElementById("chat-messages")
+                
+                # Clear initial state if it exists
+                if "AI Assistant Ready" in chat_messages.innerHTML:
+                    chat_messages.innerHTML = ""
+                
+                sender_style = "background: #667eea; color: white; margin-left: 20%;" if sender == "user" else "background: #f8fafc; color: #4a5568; margin-right: 20%;"
+                icon = "👤" if sender == "user" else "🤖"
+                
+                message_html = f'''
+                    <div style="margin-bottom: 15px;">
+                        <div style="padding: 12px 16px; border-radius: 15px; {sender_style} box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                            <div style="font-size: 0.8rem; opacity: 0.7; margin-bottom: 5px;">{icon} {sender.title()}</div>
+                            <div>{message}</div>
+                        </div>
+                    </div>
+                '''
+                
+                chat_messages.innerHTML += message_html
+                chat_messages.scrollTop = chat_messages.scrollHeight
+                console.log(f"Chat message added: {message}")
+                
+            except Exception as e:
+                console.log(f"Error adding chat message: {e}")
+        
+        # Event handler functions
+        def create_poll_handler():
+            """Handle create poll button click"""
+            console.log("Create poll button clicked!")
+            asyncio.create_task(create_poll_async())
+        
+        def send_chat_handler():
+            """Handle send chat button click"""
+            console.log("Send chat button clicked!")
+            asyncio.create_task(send_chat_async())
+        
+        def vote_on_poll(poll_id, option):
+            """Handle vote button click"""
+            console.log(f"Vote button clicked: poll {poll_id}, option {option}")
+            asyncio.create_task(vote_async(poll_id, option))
+        
+        # Make functions available globally
+        from js import window
+        window.create_poll_handler = create_poll_handler
+        window.send_chat_handler = send_chat_handler
+        window.vote_on_poll = vote_on_poll
+        
+        # Set up event listeners
+        def setup_event_listeners():
+            """Set up event listeners"""
+            try:
+                # Create poll button
+                create_btn = document.getElementById("create-poll-btn")
+                create_btn.addEventListener("click", create_poll_handler)
+                console.log("Create poll button event listener set up")
+                
+                # Chat send button
+                chat_btn = document.getElementById("chat-send-btn")
+                chat_btn.addEventListener("click", send_chat_handler)
+                console.log("Chat send button event listener set up")
+                
+                # Enter key handlers
+                def handle_enter(event):
+                    if event.key == "Enter":
+                        if event.target.id == "chat-input":
+                            send_chat_handler()
+                        elif event.target.id in ["poll-topic", "poll-options"]:
+                            create_poll_handler()
+                
+                document.getElementById("chat-input").addEventListener("keypress", handle_enter)
+                document.getElementById("poll-topic").addEventListener("keypress", handle_enter)
+                document.getElementById("poll-options").addEventListener("keypress", handle_enter)
+                
+                console.log("Event listeners set up successfully")
+                
+            except Exception as e:
+                console.log(f"Error setting up event listeners: {e}")
+        
+        # Initialize the app
+        async def init_app():
+            """Initialize the application"""
+            console.log("Initializing app...")
+            
+            try:
+                setup_event_listeners()
+                await fetch_polls_async()
+                show_message("Welcome to GenAI Poll App! 🎉", "success")
+                console.log("App initialized successfully")
+                
+            except Exception as e:
+                console.log(f"Error initializing app: {e}")
+                show_message(f"Error initializing app: {str(e)}", "error")
+        
+        # Start the app
+        asyncio.create_task(init_app())
+        console.log("PyScript loaded and app started")
+    </py-script>
+</body>
+</html>
